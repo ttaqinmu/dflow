@@ -5,4 +5,5 @@ pub mod diagram;
 pub mod git;
 pub mod graph;
 pub mod languages;
+pub mod layout;
 pub mod report;

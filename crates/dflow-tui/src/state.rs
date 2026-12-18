@@ -1,9 +1,9 @@
-use super::layout;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use dflow_core::analysis::{SymbolChangeKind, SymbolKind};
 use dflow_core::comparison::Comparison;
 use dflow_core::git::SnapshotRole;
 use dflow_core::graph::{EdgeChangeKind, EndpointIdentity, GraphNode, Impact, SnapshotGraph};
+use dflow_core::layout;
 use dflow_core::report::{AnalysisSession, EdgeContributor, FocusedNode};
 use ratatui::layout::Rect;
 use std::collections::BTreeMap;

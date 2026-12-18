@@ -1,4 +1,9 @@
-use dflow_core::graph::{EdgeChangeKind, Impact};
+//! Layered caller → callee layout shared by the terminal and native renderers.
+//!
+//! [`build`] groups strongly connected symbols, assigns columns by call depth and
+//! orders incoming ports; [`place`] positions boxes in terminal character cells.
+
+use crate::graph::{EdgeChangeKind, Impact};
 use petgraph::algo::kosaraju_scc;
 use petgraph::stable_graph::StableDiGraph;
 use std::collections::{BTreeMap, BTreeSet};
