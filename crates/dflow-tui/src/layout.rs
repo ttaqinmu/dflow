@@ -95,14 +95,18 @@ pub fn build(impact: &Impact) -> Layout {
     if impact.nodes.is_empty() {
         return Layout::default();
     }
+
     let mut focused = StableDiGraph::<String, ()>::new();
     let mut indices = BTreeMap::new();
+
     for (id, _) in &impact.nodes {
         indices.insert(id.clone(), focused.add_node(id.clone()));
     }
+
     for (caller, callee) in &impact.edges {
         focused.add_edge(indices[caller], indices[callee], ());
     }
+
     let mut groups: Vec<Vec<String>> = kosaraju_scc(&focused)
         .into_iter()
         .map(|group| {
@@ -114,12 +118,15 @@ pub fn build(impact: &Impact) -> Layout {
             members
         })
         .collect();
+
     groups.sort_by(|a, b| a[0].cmp(&b[0]));
+
     let member_group: BTreeMap<_, _> = groups
         .iter()
         .enumerate()
         .flat_map(|(group, members)| members.iter().map(move |id| (id.clone(), group)))
         .collect();
+
     let edges: BTreeSet<_> = impact
         .edges
         .iter()
@@ -129,20 +136,27 @@ pub fn build(impact: &Impact) -> Layout {
             (from != to).then_some((from, to))
         })
         .collect();
+
     let mut neighbors = vec![Vec::new(); groups.len()];
+
     for &(from, to) in &edges {
         neighbors[from].push(to);
         neighbors[to].push(from);
     }
+
     let mut clusters = vec![usize::MAX; groups.len()];
     let mut cluster_members = Vec::new();
+
     for start in 0..groups.len() {
         if clusters[start] != usize::MAX {
             continue;
         }
+
         let cluster = cluster_members.len();
         let mut pending = vec![start];
+
         clusters[start] = cluster;
+
         let mut members = Vec::new();
         while let Some(id) = pending.pop() {
             members.push(id);
@@ -155,10 +169,13 @@ pub fn build(impact: &Impact) -> Layout {
         }
         cluster_members.push(members);
     }
+
     let mut levels = vec![None; groups.len()];
+
     for id in 0..groups.len() {
         level(id, &edges, &mut levels);
     }
+
     let max_levels: Vec<_> = cluster_members
         .iter()
         .map(|members| {
@@ -169,7 +186,9 @@ pub fn build(impact: &Impact) -> Layout {
                 .unwrap_or(0)
         })
         .collect();
+
     let mut components = Vec::new();
+
     for (id, members) in groups.into_iter().enumerate() {
         let column = max_levels[clusters[id]] - levels[id].unwrap_or(0);
         let cycle = members.len() > 1
@@ -177,6 +196,7 @@ pub fn build(impact: &Impact) -> Layout {
                 .edges
                 .iter()
                 .any(|(caller, callee)| caller == callee && members.contains(caller));
+
         components.push(Component {
             members,
             cluster: clusters[id],
@@ -192,12 +212,15 @@ pub fn build(impact: &Impact) -> Layout {
             cycle,
         });
     }
+
     let mut visual: Vec<_> = (0..components.len()).collect();
     visual.sort_by_key(|id| (components[*id].cluster, components[*id].column, *id));
+
     let order = visual
         .into_iter()
         .flat_map(|id| components[id].members.iter().cloned())
         .collect();
+
     let mut routes: Vec<_> = impact
         .edges
         .iter()
@@ -216,12 +239,15 @@ pub fn build(impact: &Impact) -> Layout {
             })
         })
         .collect();
+
     routes.sort_by(|a, b| (a.to, &a.caller, &a.callee).cmp(&(b.to, &b.caller, &b.callee)));
     let mut incoming = vec![0; components.len()];
+
     for route in &mut routes {
         route.port = incoming[route.to];
         incoming[route.to] += 1;
     }
+
     Layout {
         components,
         edges: routes,
@@ -235,12 +261,15 @@ pub fn place(view: &mut Layout) {
     if view.components.is_empty() {
         return;
     }
+
     let clusters = view.components.iter().map(|c| c.cluster).max().unwrap() + 1;
     let mut widths = vec![Vec::new(); clusters];
+
     for component in &view.components {
         let columns = &mut widths[component.cluster];
         columns.resize(columns.len().max(component.column + 1), MIN_BOX_WIDTH);
     }
+
     for (id, component) in view.components.iter_mut().enumerate() {
         let incoming = view.edges.iter().filter(|edge| edge.to == id).count() as i32;
         component.width = (component.title.len() as i32 + 4)
@@ -262,6 +291,7 @@ pub fn place(view: &mut Layout) {
                     .unwrap_or(0),
             )
             .max(MIN_BOX_WIDTH);
+
         component.height = (5
             + component.edge_labels.len() as i32
             + if component.extra.is_empty() {
@@ -273,6 +303,7 @@ pub fn place(view: &mut Layout) {
         widths[component.cluster][component.column] =
             widths[component.cluster][component.column].max(component.width);
     }
+
     let positions: Vec<Vec<i32>> = widths
         .into_iter()
         .map(|cluster_widths| {
@@ -287,15 +318,18 @@ pub fn place(view: &mut Layout) {
                 .collect()
         })
         .collect();
+
     let mut rows: Vec<Vec<i32>> = positions
         .iter()
         .map(|columns| vec![0; columns.len()])
         .collect();
+
     for component in &mut view.components {
         component.x = positions[component.cluster][component.column];
         component.y = rows[component.cluster][component.column];
         rows[component.cluster][component.column] += component.height + ROW_GAP;
     }
+
     let mut origin_y = 0;
     let origins: Vec<_> = rows
         .into_iter()
@@ -305,26 +339,31 @@ pub fn place(view: &mut Layout) {
             at
         })
         .collect();
+
     for component in &mut view.components {
         component.y += origins[component.cluster];
     }
+
     view.width = view
         .components
         .iter()
         .map(|component| component.x + component.width)
         .max()
         .unwrap_or(0);
+
     view.height = view
         .components
         .iter()
         .map(|component| component.y + component.height)
         .max()
         .unwrap_or(0);
+
     for edge in &mut view.edges {
         let caller = &view.components[edge.from];
         let callee = &view.components[edge.to];
         let sy = caller.y + 1;
         let ty = callee.y + 1 + edge.port as i32;
+
         edge.lane_x = view
             .components
             .iter()

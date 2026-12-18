@@ -23,6 +23,7 @@ fn truncate(value: &str, width: usize) -> String {
         })
         .collect()
 }
+
 fn mode_label(mode: &Comparison) -> String {
     match mode {
         Comparison::Local(selection) => format!(
@@ -38,11 +39,13 @@ fn mode_label(mode: &Comparison) -> String {
         }
     }
 }
+
 fn snapshot_label(snapshot: &CapturedSnapshot) -> String {
     let identity = snapshot
         .commit_id
         .map(|id| id.to_string())
         .unwrap_or_else(|| snapshot.content_id.clone());
+
     format!(
         "{} {:?} {}",
         role_name(snapshot.role),
@@ -50,9 +53,11 @@ fn snapshot_label(snapshot: &CapturedSnapshot) -> String {
         truncate(&identity, 8)
     )
 }
+
 fn panel(title: &str) -> Block<'_> {
     Block::default().title(title).borders(Borders::ALL)
 }
+
 fn change_style(change: SymbolChangeKind) -> Style {
     Style::default().fg(match change {
         SymbolChangeKind::Added => Color::Green,
@@ -60,6 +65,7 @@ fn change_style(change: SymbolChangeKind) -> Style {
         SymbolChangeKind::Modified => Color::Yellow,
     })
 }
+
 fn edge_style(change: EdgeChangeKind) -> Style {
     change_style(match change {
         EdgeChangeKind::Added => SymbolChangeKind::Added,
@@ -76,6 +82,7 @@ fn put(buf: &mut Buffer, area: Rect, x: i32, y: i32, pan: (i32, i32), symbol: &s
             .set_style(style);
     }
 }
+
 fn put_text(
     buf: &mut Buffer,
     area: Rect,
@@ -196,6 +203,7 @@ fn draw_graph(app: &App<'_>, buf: &mut Buffer, area: Rect) {
         connect(&mut lines, (tx - 2, ty), (tx - 1, ty), status);
         arrows.push((tx, ty, edge.status));
     }
+
     for ((x, y), (directions, statuses)) in lines {
         put(
             buf,
@@ -207,6 +215,7 @@ fn draw_graph(app: &App<'_>, buf: &mut Buffer, area: Rect) {
             route_style(statuses),
         );
     }
+
     for (x, y, status) in arrows {
         let style = status.map(edge_style).unwrap_or(normal);
         put(buf, area, x, y, (app.pan_x, app.pan_y), "→", style);
@@ -226,16 +235,19 @@ fn draw_graph(app: &App<'_>, buf: &mut Buffer, area: Rect) {
             );
         }
     }
+
     for component in &app.layout.components {
         let selected = app
             .selected_node
             .as_ref()
             .is_some_and(|id| component.members.contains(id));
+
         let kinds: std::collections::BTreeSet<_> = component
             .members
             .iter()
             .flat_map(|id| app.nodes[id].changes.iter().map(|change| kind(*change)))
             .collect();
+
         let base_style = if kinds.len() > 1 {
             Style::default().fg(Color::Magenta)
         } else {
@@ -248,17 +260,20 @@ fn draw_graph(app: &App<'_>, buf: &mut Buffer, area: Rect) {
                 .map(change_style)
                 .unwrap_or(normal)
         };
+
         let right = component.x + component.width - 1;
         let bottom = component.y + component.height - 1;
         let fill_left = (component.x + 1).max(app.pan_x);
         let fill_right = right.min(app.pan_x + i32::from(area.width));
         let fill_top = (component.y + 1).max(app.pan_y);
         let fill_bottom = bottom.min(app.pan_y + i32::from(area.height));
+
         for y in fill_top..fill_bottom {
             for x in fill_left..fill_right {
                 put(buf, area, x, y, (app.pan_x, app.pan_y), " ", base_style);
             }
         }
+
         for x in component.x..=right {
             let (top, lower) = if x == component.x {
                 ("┌", "└")
@@ -286,6 +301,7 @@ fn draw_graph(app: &App<'_>, buf: &mut Buffer, area: Rect) {
                 base_style,
             );
         }
+
         for y in component.y + 1..bottom {
             put(
                 buf,
@@ -298,6 +314,7 @@ fn draw_graph(app: &App<'_>, buf: &mut Buffer, area: Rect) {
             );
             put(buf, area, right, y, (app.pan_x, app.pan_y), "│", base_style);
         }
+
         put_text(
             buf,
             area,
@@ -311,6 +328,7 @@ fn draw_graph(app: &App<'_>, buf: &mut Buffer, area: Rect) {
                 base_style
             },
         );
+
         for x in component.x + 1..right {
             put(
                 buf,
@@ -322,6 +340,7 @@ fn draw_graph(app: &App<'_>, buf: &mut Buffer, area: Rect) {
                 base_style,
             );
         }
+
         put_text(
             buf,
             area,
@@ -331,6 +350,7 @@ fn draw_graph(app: &App<'_>, buf: &mut Buffer, area: Rect) {
             &component.description,
             base_style.add_modifier(Modifier::DIM),
         );
+
         for (row, text) in component.edge_labels.iter().enumerate() {
             let style = if text.starts_with("+ ") {
                 edge_style(EdgeChangeKind::Added)
@@ -347,6 +367,7 @@ fn draw_graph(app: &App<'_>, buf: &mut Buffer, area: Rect) {
                 style,
             );
         }
+
         if !component.extra.is_empty() {
             let separator = component.y + 4 + component.edge_labels.len() as i32;
             for x in component.x + 1..right {
@@ -374,7 +395,9 @@ fn draw_graph(app: &App<'_>, buf: &mut Buffer, area: Rect) {
         }
     }
 }
+
 pub const HEADER_HEIGHT: u16 = 4;
+
 pub fn render(app: &App<'_>, frame: &mut ratatui::Frame<'_>) {
     let area = frame.area();
     if app.help {
@@ -411,20 +434,24 @@ pub fn render(app: &App<'_>, frame: &mut ratatui::Frame<'_>) {
         );
         return;
     }
+
     let vertical = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Length(HEADER_HEIGHT), Constraint::Min(5)])
         .split(area);
+
     let status = if app.session.complete() {
         "complete"
     } else {
         "PARTIAL analysis"
     };
+
     let identity = format!(
         "{} | {}",
         snapshot_label(&app.session.capture.pair.base),
         snapshot_label(&app.session.capture.pair.target)
     );
+
     frame.render_widget(
         Paragraph::new(format!(
             "{}{} | depth: {} | {} | {} symbols | {} edge changes | {} nodes\n{}",
@@ -443,9 +470,12 @@ pub fn render(app: &App<'_>, frame: &mut ratatui::Frame<'_>) {
         .block(panel("")),
         vertical[0],
     );
+
     let block = panel("");
     let inner = block.inner(vertical[1]);
+
     frame.render_widget(block, vertical[1]);
+
     if app.layout.components.is_empty() {
         let mut message = vec!["No symbol or edge changes".to_owned()];
         message.extend(app.diagnostic_lines());

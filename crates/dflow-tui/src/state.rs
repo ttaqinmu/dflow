@@ -25,6 +25,7 @@ pub struct App<'a> {
     pub help: bool,
     pub reload_error: Option<String>,
 }
+
 impl<'a> App<'a> {
     pub fn new(session: AnalysisSession, mode: &'a Comparison, depth: usize) -> Self {
         let mut app = Self {
@@ -51,12 +52,14 @@ impl<'a> App<'a> {
         app.refresh();
         app
     }
+
     fn graph(&self, role: SnapshotRole) -> &SnapshotGraph {
         match role {
             SnapshotRole::Base => &self.session.base_graph,
             SnapshotRole::Target => &self.session.target_graph,
         }
     }
+
     fn native(&self, id: &str) -> (&SnapshotGraph, &GraphNode) {
         let provenance = &self.nodes[id];
         let (role, native) = if let Some(native) = &provenance.target {
@@ -64,9 +67,11 @@ impl<'a> App<'a> {
         } else {
             (SnapshotRole::Base, provenance.base.as_ref().unwrap())
         };
+
         let graph = self.graph(role);
         (graph, &graph.graph[graph.ids[native]])
     }
+
     fn endpoint_key(&self, id: &str) -> Option<EndpointIdentity> {
         let (graph, node) = self.native(id);
         if let Some(symbol) = &node.symbol {
@@ -76,6 +81,7 @@ impl<'a> App<'a> {
                 symbol.qualified_name.clone(),
                 symbol.name.clone(),
             );
+
             let count = graph
                 .graph
                 .node_weights()
@@ -100,26 +106,32 @@ impl<'a> App<'a> {
                 .map(|(unit, _)| EndpointIdentity::Module(unit.clone()))
         }
     }
+
     pub fn replace_session(&mut self, next: AnalysisSession) {
         let selected = self
             .selected_node
             .as_ref()
             .and_then(|id| self.endpoint_key(id));
+
         let pan = (self.pan_x, self.pan_y);
+
         self.session = next;
         self.reload_error = None;
         self.selected_node = None;
         self.refresh();
+
         let mut matches = self
             .layout
             .order
             .iter()
             .filter(|id| self.endpoint_key(id).as_ref() == selected.as_ref());
+
         let match_id = if selected.is_some() {
             matches.next().cloned().filter(|_| matches.next().is_none())
         } else {
             None
         };
+
         if let Some(id) = match_id {
             if self.selected_node.as_ref() != Some(&id) {
                 self.selected_node = Some(id);
@@ -131,6 +143,7 @@ impl<'a> App<'a> {
             self.relayout();
         }
     }
+
     fn refresh(&mut self) {
         let focused = self.session.focused_graph(self.depth);
         self.nodes = focused.nodes;
@@ -139,6 +152,7 @@ impl<'a> App<'a> {
         self.changed_roots = focused.changed_roots;
         self.impact = focused.impact;
         self.layout = layout::build(&self.impact);
+
         for edge in &mut self.layout.edges {
             edge.status = self
                 .session
@@ -150,6 +164,7 @@ impl<'a> App<'a> {
                 })
                 .map(|change| change.kind);
         }
+
         if !self
             .selected_node
             .as_ref()
@@ -169,6 +184,7 @@ impl<'a> App<'a> {
         }
         self.relayout();
     }
+
     fn relayout(&mut self) {
         let mut view = std::mem::take(&mut self.layout);
         for component in &mut view.components {
@@ -190,6 +206,7 @@ impl<'a> App<'a> {
                     .unwrap_or_default();
                 component.description = node_text(&display_path(path));
             }
+
             component.edge_labels = self
                 .edge_status
                 .iter()
@@ -214,6 +231,7 @@ impl<'a> App<'a> {
                     ))
                 })
                 .collect();
+
             if self.expanded
                 && self
                     .selected_node
@@ -229,20 +247,25 @@ impl<'a> App<'a> {
                 component.extra.clear();
             }
         }
+
         layout::place(&mut view);
         self.layout = view;
         self.center_selected();
     }
+
     fn node_details(&self, id: &str, component: &layout::Component) -> Vec<String> {
         let provenance = &self.nodes[id];
         let mut lines = Vec::new();
+
         for change in &provenance.changes {
             lines.push(format!("Change: {}", kind(*change)));
         }
+
         for change in &self.session.edge_comparison.changes {
             if change.caller_view != id && change.callee_view != id {
                 continue;
             }
+
             let (role, pair) = if let Some(pair) = &change.before {
                 (SnapshotRole::Base, pair)
             } else if let Some(pair) = &change.after {
@@ -250,11 +273,13 @@ impl<'a> App<'a> {
             } else {
                 continue;
             };
+
             let evidence = self
                 .graph(role)
                 .calls
                 .iter()
                 .find(|call| call.caller == pair.0 && call.target.as_deref() == Some(&pair.1));
+
             let where_at = evidence
                 .map(|call| {
                     format!(
@@ -264,6 +289,7 @@ impl<'a> App<'a> {
                     )
                 })
                 .unwrap_or_default();
+
             lines.push(format!(
                 "Edge {} [{}]: {} -> {}{}",
                 if change.kind == EdgeChangeKind::Added {
@@ -277,6 +303,7 @@ impl<'a> App<'a> {
                 where_at
             ));
         }
+
         for (role, native) in [
             (SnapshotRole::Base, &provenance.base),
             (SnapshotRole::Target, &provenance.target),
@@ -284,11 +311,14 @@ impl<'a> App<'a> {
             let Some(native) = native else { continue };
             let graph = self.graph(role);
             let node = &graph.graph[graph.ids[native]];
+
             lines.push(format!("Snapshot: {}", role_name(role)));
+
             if let Some(symbol) = &node.symbol {
+                let range = symbol.source.range;
+
                 lines.push(format!("Kind: {:?}", symbol.kind));
                 lines.push(format!("Path: {}", display_path(&symbol.source.path)));
-                let range = symbol.source.range;
                 lines.push(format!(
                     "Range: {}:{}-{}:{}",
                     range.start.line,
@@ -296,10 +326,12 @@ impl<'a> App<'a> {
                     range.end.line,
                     range.end.byte_column
                 ));
+
                 let captured = match role {
                     SnapshotRole::Base => &self.session.capture.pair.base,
                     SnapshotRole::Target => &self.session.capture.pair.target,
                 };
+
                 if let Some(file) = captured.files.get(&symbol.source.path) {
                     lines.push(format!("Source [{}]:", role_name(role)));
                     for (line_no, content) in String::from_utf8_lossy(&file.bytes)
@@ -317,17 +349,20 @@ impl<'a> App<'a> {
                     display_path(node.module_path.as_deref().unwrap_or_default())
                 ));
             }
+
             let mut related = 0;
             for call in &graph.calls {
                 if call.caller == *native || call.target.as_deref() == Some(native) {
                     if related == 0 {
                         lines.push(format!("Call evidence [{}]:", role_name(role)));
                     }
+
                     let direction = if call.caller == *native {
                         "calls"
                     } else {
                         "called by"
                     };
+
                     let outcome = call
                         .target
                         .as_ref()
@@ -346,6 +381,7 @@ impl<'a> App<'a> {
                                 })
                         })
                         .unwrap_or_else(|| format!("unresolved ({:?})", call.reason));
+
                     lines.push(format!(
                         "{} {} -> {} @ {}:{}",
                         direction,
@@ -357,15 +393,19 @@ impl<'a> App<'a> {
                     related += 1;
                 }
             }
+
             if related == 0 {
                 lines.push(format!("No call-site evidence [{}]", role_name(role)));
             }
         }
+
         if component.cycle {
             lines.push("Cycle members (combined view):".to_owned());
+
             for member in &component.members {
                 lines.push(format!("- {}", self.node_title(member)));
             }
+
             for ((caller, callee), contributors) in &self.edges {
                 if component.members.contains(caller) && component.members.contains(callee) {
                     for (role, _, _) in contributors {
@@ -379,9 +419,11 @@ impl<'a> App<'a> {
                 }
             }
         }
+
         lines.extend(self.diagnostic_lines());
         lines
     }
+
     pub fn diagnostic_lines(&self) -> Vec<String> {
         let capture = &self.session.capture.diagnostics;
         let extracted = self
@@ -390,7 +432,9 @@ impl<'a> App<'a> {
             .diagnostics
             .iter()
             .chain(&self.session.target.diagnostics);
+
         let changed = &self.session.changes.diagnostics;
+
         if capture.is_empty()
             && self.session.base.diagnostics.is_empty()
             && self.session.target.diagnostics.is_empty()
@@ -398,7 +442,9 @@ impl<'a> App<'a> {
         {
             return Vec::new();
         }
+
         let mut lines = vec!["Diagnostics:".to_owned()];
+
         for item in capture {
             lines.push(format!(
                 "Git {}: {}",
@@ -406,6 +452,7 @@ impl<'a> App<'a> {
                 safe_text(&item.message)
             ));
         }
+
         for item in extracted.chain(changed) {
             lines.push(format!(
                 "{:?} [{}] {}: {}",
@@ -417,21 +464,26 @@ impl<'a> App<'a> {
         }
         lines
     }
+
     fn select_node(&mut self, delta: isize) {
         if self.layout.order.is_empty() {
             return;
         }
+
         let at = self
             .selected_node
             .as_ref()
             .and_then(|id| self.layout.order.iter().position(|n| n == id))
             .unwrap_or(0);
+
         let next = at
             .saturating_add_signed(delta)
             .min(self.layout.order.len() - 1);
+
         self.selected_node = Some(self.layout.order[next].clone());
         self.relayout();
     }
+
     fn center_selected(&mut self) {
         if let Some(component) = self.layout.components.iter().find(|component| {
             self.selected_node
@@ -442,17 +494,21 @@ impl<'a> App<'a> {
             self.pan_y = component.y.saturating_sub(2);
         }
     }
+
     pub fn handle_key(&mut self, key: KeyEvent) -> bool {
         if key.kind != KeyEventKind::Press {
             return false;
         }
+
         if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
             return true;
         }
+
         if self.help {
             self.help = false;
             return key.code == KeyCode::Char('q');
         }
+
         match key.code {
             KeyCode::Char('q') => return true,
             KeyCode::Char('?') => self.help = true,
@@ -488,14 +544,17 @@ impl<'a> App<'a> {
         }
         false
     }
+
     pub fn clamp(&mut self, viewport: Rect) {
         self.pan_x = self
             .pan_x
             .clamp(0, (self.layout.width - i32::from(viewport.width)).max(0));
+
         self.pan_y = self
             .pan_y
             .clamp(0, (self.layout.height - i32::from(viewport.height)).max(0));
     }
+
     fn node_box_title(&self, id: &str) -> String {
         let (graph, node) = self.native(id);
         if let Some(symbol) = &node.symbol {
@@ -517,6 +576,7 @@ impl<'a> App<'a> {
             }
             return safe_text(&symbol.name);
         }
+
         display_path(
             node.module_path
                 .as_deref()
@@ -526,6 +586,7 @@ impl<'a> App<'a> {
                 .unwrap_or_default(),
         )
     }
+
     fn node_title(&self, id: &str) -> String {
         let (_, node) = self.native(id);
         let Some(path) = node
@@ -536,6 +597,7 @@ impl<'a> App<'a> {
         else {
             return id.to_owned();
         };
+
         let mut title = display_path(path.rsplit(|byte| *byte == b'/').next().unwrap());
         if let Some(symbol) = &node.symbol {
             title.push(':');
@@ -544,6 +606,7 @@ impl<'a> App<'a> {
         title
     }
 }
+
 pub fn kind(kind: SymbolChangeKind) -> &'static str {
     match kind {
         SymbolChangeKind::Added => "added",
@@ -551,20 +614,24 @@ pub fn kind(kind: SymbolChangeKind) -> &'static str {
         SymbolChangeKind::Deleted => "deleted",
     }
 }
+
 pub fn role_name(role: SnapshotRole) -> &'static str {
     match role {
         SnapshotRole::Base => "base",
         SnapshotRole::Target => "target",
     }
 }
+
 pub fn display_path(path: &[u8]) -> String {
     safe_text(&String::from_utf8_lossy(path))
 }
+
 pub fn safe_text(text: &str) -> String {
     text.chars()
         .map(|ch| if ch.is_control() { '?' } else { ch })
         .collect()
 }
+
 fn node_text(text: &str) -> String {
     text.chars()
         .map(|ch| {
