@@ -117,30 +117,15 @@ impl GraphCanvas {
         }
     }
 
-    pub fn selected(&self) -> Option<usize> {
-        self.selected
-    }
-
     pub fn select(&mut self, node: Option<usize>) {
         self.selected = node;
     }
 
-    pub fn request_fit(&mut self) {
-        self.needs_fit = true;
-    }
-
-    /// Discard dragged positions and restore the layered layout.
-    pub fn request_layout(&mut self) {
-        self.needs_layout = true;
-        self.needs_fit = true;
-    }
-
-    /// Draws the graph into all remaining space; returns whether the selection changed.
-    pub fn show(&mut self, ui: &mut egui::Ui) -> bool {
+    /// Draws the graph into all remaining space.
+    pub fn show(&mut self, ui: &mut egui::Ui) {
         let (rect, background) =
             ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         let painter = ui.painter_at(rect);
-        let previous = self.selected;
 
         if self.needs_layout {
             self.auto_layout(&painter);
@@ -165,8 +150,6 @@ impl GraphCanvas {
         for &id in &self.z_order {
             self.paint_node(&painter, rect, visuals, id, hovered == Some(id));
         }
-
-        self.selected != previous
     }
 
     fn interact_nodes(&mut self, ui: &egui::Ui, rect: Rect) -> Option<usize> {

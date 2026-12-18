@@ -64,7 +64,7 @@ Frontends:
 - **GUI** (`crates/dflow-gui/src/`):
   - Built on eframe 0.36 with the glow backend.
   - `canvas.rs` is a custom canvas with drag, pan, zoom and fit.
-  - The GUI captures once (no live reload) and never writes to stdout.
+  - The GUI captures once (no live reload). Its only stdout output is one `category: message` line per diagnostic, printed before the window opens.
 
 ### Adding a language
 1. Implement `LanguageAdapter` (`accepts_source`, `accepts_metadata`, `discover`, `extract`) in `crates/dflow-core/src/languages/<lang>/`. Follow the existing layout: `mod.rs` holds the adapter and tree-sitter extraction, and `resolve.rs` holds the index and resolver.
