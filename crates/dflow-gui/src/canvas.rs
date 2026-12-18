@@ -22,7 +22,6 @@ const CLEARANCE: f32 = 12.0;
 const BEND_RADIUS: f32 = 8.0;
 const ARROW: Vec2 = Vec2::new(9.0, 4.5);
 const NODE_RADIUS: f32 = 6.0;
-const GRID: f32 = 24.0;
 const MIN_ZOOM: f32 = 0.2;
 const MAX_ZOOM: f32 = 3.0;
 const FIT_MARGIN: f32 = 40.0;
@@ -142,7 +141,6 @@ impl GraphCanvas {
 
         let visuals = ui.visuals();
         painter.rect_filled(rect, 0.0, visuals.extreme_bg_color);
-        self.paint_grid(&painter, rect, visuals);
         self.paint_edges(&painter, rect, visuals, hovered);
 
         for &id in &self.z_order {
@@ -444,30 +442,6 @@ impl GraphCanvas {
 
     fn to_screen_rect(&self, rect: Rect, node: Rect) -> Rect {
         Rect::from_min_size(self.to_screen(rect, node.min), node.size() * self.zoom)
-    }
-
-    fn paint_grid(&self, painter: &egui::Painter, rect: Rect, visuals: &egui::Visuals) {
-        let spacing = GRID * self.zoom;
-
-        if spacing < 10.0 {
-            return;
-        }
-
-        let color = visuals.weak_text_color().gamma_multiply(0.35);
-        let offset = Vec2::new(
-            self.pan.x.rem_euclid(spacing),
-            self.pan.y.rem_euclid(spacing),
-        );
-        let mut y = rect.top() + offset.y;
-
-        while y < rect.bottom() {
-            let mut x = rect.left() + offset.x;
-            while x < rect.right() {
-                painter.circle_filled(Pos2::new(x, y), 1.0, color);
-                x += spacing;
-            }
-            y += spacing;
-        }
     }
 
     fn paint_edges(
