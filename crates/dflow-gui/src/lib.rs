@@ -5,48 +5,13 @@ use dflow_core::analysis::SymbolChangeKind;
 use dflow_core::comparison::Comparison;
 use dflow_core::graph::EdgeChangeKind;
 use dflow_core::layout::{self, Layout};
-use dflow_core::report::{AnalysisSession, FocusedNode};
+use dflow_core::report::AnalysisSession;
 use eframe::egui::{self, Key};
 use std::io::{self, Write};
 
 struct Projection {
     layout: Layout,
     canvas: GraphCanvas,
-}
-
-fn path(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
-}
-
-fn kind_name(kind: SymbolChangeKind) -> &'static str {
-    match kind {
-        SymbolChangeKind::Added => "added",
-        SymbolChangeKind::Modified => "modified",
-        SymbolChangeKind::Deleted => "deleted",
-    }
-}
-
-/// Box title and source location, read from the snapshot that still has the symbol.
-fn describe(session: &AnalysisSession, provenance: &FocusedNode) -> (String, String) {
-    let (graph, native) = if let Some(native) = &provenance.target {
-        (&session.target_graph, native)
-    } else {
-        (
-            &session.base_graph,
-            provenance.base.as_ref().expect("focused node provenance"),
-        )
-    };
-
-    let node = &graph.graph[graph.ids[native]];
-    if let Some(symbol) = &node.symbol {
-        (symbol.qualified_name.clone(), path(&symbol.source.path))
-    } else {
-        let module = node.module_path.as_deref().unwrap_or_default();
-        (
-            path(module.rsplit(|byte| *byte == b'/').next().unwrap_or(module)),
-            path(module),
-        )
-    }
 }
 
 fn project(session: &AnalysisSession, depth: usize) -> Projection {
@@ -75,25 +40,20 @@ fn project(session: &AnalysisSession, depth: usize) -> Projection {
                 _ => Tone::Mixed,
             };
 
-            let mut badge = if kinds.is_empty() {
-                "caller".to_owned()
-            } else {
-                kinds
-                    .iter()
-                    .map(|kind| kind_name(*kind))
-                    .collect::<Vec<_>>()
-                    .join(" / ")
-            };
-
-            if component.cycle {
-                badge.insert_str(0, "cycle · ");
-            }
-
-            let titles: Vec<_> = component
+            let title = component
                 .members
                 .iter()
-                .map(|member| describe(session, &focused.nodes[member]))
-                .collect();
+                .map(|member| session.box_title(&focused.nodes[member]))
+                .collect::<Vec<_>>()
+                .join(", ");
+
+            let (_, first) = session.native(&focused.nodes[&component.members[0]]);
+            let subtitle = first
+                .symbol
+                .as_ref()
+                .map(|symbol| symbol.source.path.as_slice())
+                .or(first.module_path.as_deref())
+                .unwrap_or_default();
 
             // Changed calls inside a cycle have no route between boxes; list them in the
             // box like the terminal does.
@@ -104,27 +64,26 @@ fn project(session: &AnalysisSession, depth: usize) -> Projection {
                     component.members.contains(caller) && component.members.contains(callee)
                 })
                 .map(|((caller, callee), status)| {
-                    let title = |id: &String| describe(session, &focused.nodes[id]).0;
+                    let label = |id: &String| {
+                        session
+                            .file_label(&focused.nodes[id])
+                            .unwrap_or_else(|| id.clone())
+                    };
                     let (sign, role, tone) = match status {
                         EdgeChangeKind::Added => ("+", "target", Tone::Added),
                         EdgeChangeKind::Deleted => ("-", "base", Tone::Deleted),
                     };
 
                     (
-                        format!("{sign} {} → {} [{role}]", title(caller), title(callee)),
+                        format!("{sign} {} -> {} [{role}]", label(caller), label(callee)),
                         tone,
                     )
                 })
                 .collect();
 
             Node {
-                title: titles
-                    .iter()
-                    .map(|(title, _)| title.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                subtitle: titles[0].1.clone(),
-                badge,
+                title,
+                subtitle: String::from_utf8_lossy(subtitle).into_owned(),
                 lines,
                 tone,
                 column: component.column,

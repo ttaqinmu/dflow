@@ -1,5 +1,5 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use dflow_core::analysis::{SymbolChangeKind, SymbolKind};
+use dflow_core::analysis::SymbolChangeKind;
 use dflow_core::comparison::Comparison;
 use dflow_core::git::SnapshotRole;
 use dflow_core::graph::{EdgeChangeKind, EndpointIdentity, GraphNode, Impact, SnapshotGraph};
@@ -61,15 +61,7 @@ impl<'a> App<'a> {
     }
 
     fn native(&self, id: &str) -> (&SnapshotGraph, &GraphNode) {
-        let provenance = &self.nodes[id];
-        let (role, native) = if let Some(native) = &provenance.target {
-            (SnapshotRole::Target, native)
-        } else {
-            (SnapshotRole::Base, provenance.base.as_ref().unwrap())
-        };
-
-        let graph = self.graph(role);
-        (graph, &graph.graph[graph.ids[native]])
+        self.session.native(&self.nodes[id])
     }
 
     fn endpoint_key(&self, id: &str) -> Option<EndpointIdentity> {
@@ -556,54 +548,13 @@ impl<'a> App<'a> {
     }
 
     fn node_box_title(&self, id: &str) -> String {
-        let (graph, node) = self.native(id);
-        if let Some(symbol) = &node.symbol {
-            if matches!(symbol.kind, SymbolKind::Method | SymbolKind::AsyncMethod) {
-                let snapshot = match graph.role {
-                    SnapshotRole::Base => &self.session.base,
-                    SnapshotRole::Target => &self.session.target,
-                };
-                let owner = &snapshot.files[&symbol.unit].scopes[symbol.parent_scope].name;
-                let title = if let Some((trait_name, type_name)) = owner
-                    .strip_prefix("impl ")
-                    .and_then(|impl_name| impl_name.split_once(" for "))
-                {
-                    format!("<{type_name} as {trait_name}>.{}", symbol.name)
-                } else {
-                    format!("{owner}.{}", symbol.name)
-                };
-                return safe_text(&title);
-            }
-            return safe_text(&symbol.name);
-        }
-
-        display_path(
-            node.module_path
-                .as_deref()
-                .unwrap_or_default()
-                .rsplit(|byte| *byte == b'/')
-                .next()
-                .unwrap_or_default(),
-        )
+        safe_text(&self.session.box_title(&self.nodes[id]))
     }
 
     fn node_title(&self, id: &str) -> String {
-        let (_, node) = self.native(id);
-        let Some(path) = node
-            .symbol
-            .as_ref()
-            .map(|s| s.source.path.as_slice())
-            .or(node.module_path.as_deref())
-        else {
-            return id.to_owned();
-        };
-
-        let mut title = display_path(path.rsplit(|byte| *byte == b'/').next().unwrap());
-        if let Some(symbol) = &node.symbol {
-            title.push(':');
-            title.push_str(&symbol.name);
-        }
-        title
+        self.session
+            .file_label(&self.nodes[id])
+            .map_or_else(|| id.to_owned(), |label| safe_text(&label))
     }
 }
 

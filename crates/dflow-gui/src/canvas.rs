@@ -12,7 +12,6 @@ const BODY_SIZE: f32 = 12.0;
 const PADDING: Vec2 = Vec2::new(12.0, 8.0);
 const SEPARATOR_GAP: f32 = 6.0;
 const LINE_GAP: f32 = 2.0;
-const CHIP_PADDING: Vec2 = Vec2::new(6.0, 2.0);
 const MIN_WIDTH: f32 = 180.0;
 const COLUMN_GAP: f32 = 96.0;
 const ROW_GAP: f32 = 28.0;
@@ -28,7 +27,7 @@ const MIN_ZOOM: f32 = 0.2;
 const MAX_ZOOM: f32 = 3.0;
 const FIT_MARGIN: f32 = 40.0;
 
-/// Change classification shared by node boxes, in-box edge lines and the legend.
+/// Change classification shared by node boxes and in-box edge lines.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
     Added,
@@ -59,7 +58,6 @@ impl Tone {
 pub struct Node {
     pub title: String,
     pub subtitle: String,
-    pub badge: String,
     pub lines: Vec<(String, Tone)>,
     pub tone: Tone,
     pub column: usize,
@@ -276,8 +274,7 @@ impl GraphCanvas {
         };
 
         self.body_height = measure("Wg", BODY_SIZE).y;
-        let chip_height = self.body_height + 2.0 * CHIP_PADDING.y;
-        self.header_height = measure("Wg", TITLE_SIZE).y.max(chip_height);
+        self.header_height = measure("Wg", TITLE_SIZE).y;
 
         let mut incoming = vec![0; self.nodes.len()];
 
@@ -290,10 +287,7 @@ impl GraphCanvas {
             .iter()
             .zip(&incoming)
             .map(|(node, &incoming)| {
-                let header = measure(&node.title, TITLE_SIZE).x
-                    + 2.0 * PADDING.x
-                    + measure(&node.badge, BODY_SIZE).x
-                    + 2.0 * CHIP_PADDING.x;
+                let header = measure(&node.title, TITLE_SIZE).x + 2.0 * PADDING.x;
                 let body = std::iter::once(node.subtitle.as_str())
                     .chain(node.lines.iter().map(|(line, _)| line.as_str()))
                     .map(|line| measure(line, BODY_SIZE).x)
@@ -650,29 +644,14 @@ impl GraphCanvas {
             return;
         }
 
-        let chip_font = FontId::monospace(BODY_SIZE * zoom);
-        let chip = painter.layout_no_wrap(node.badge.clone(), chip_font.clone(), accent);
-        let chip_rect = Rect::from_center_size(
-            Pos2::new(
-                screen.right() - PADDING.x * zoom - chip.size().x / 2.0 - CHIP_PADDING.x * zoom,
-                header_center,
-            ),
-            chip.size() + 2.0 * CHIP_PADDING * zoom,
-        );
-        painter.rect_filled(
-            chip_rect,
-            chip_rect.height() / 2.0,
-            accent.gamma_multiply(0.2),
-        );
-        painter.galley(chip_rect.center() - chip.size() / 2.0, chip, accent);
-
+        let body_font = FontId::monospace(BODY_SIZE * zoom);
         let left = screen.left() + PADDING.x * zoom;
         let mut y = header_bottom + SEPARATOR_GAP * zoom;
         painter.text(
             Pos2::new(left, y),
             Align2::LEFT_TOP,
             &node.subtitle,
-            chip_font.clone(),
+            body_font.clone(),
             visuals.weak_text_color(),
         );
 
@@ -682,7 +661,7 @@ impl GraphCanvas {
                 Pos2::new(left, y),
                 Align2::LEFT_TOP,
                 line,
-                chip_font.clone(),
+                body_font.clone(),
                 tone.color(visuals),
             );
         }

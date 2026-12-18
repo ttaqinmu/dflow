@@ -1,7 +1,9 @@
-use crate::analysis::{self, ChangeAnalysis, ExtractedSnapshot, SourceRange, SymbolChangeKind};
+use crate::analysis::{
+    self, ChangeAnalysis, ExtractedSnapshot, SourceRange, SymbolChangeKind, SymbolKind,
+};
 use crate::comparison::{Comparison, LocalSelection};
 use crate::git::{CaptureResult, CapturedSnapshot, ChangeKind, SnapshotKind, SnapshotRole};
-use crate::graph::{self, SnapshotGraph};
+use crate::graph::{self, GraphNode, SnapshotGraph};
 use petgraph::visit::{EdgeRef, IntoEdgeReferences};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -211,6 +213,72 @@ impl AnalysisSession {
             changed_roots,
             impact,
         }
+    }
+
+    /// The graph and node holding a focused node: the target when present, else the base.
+    pub fn native(&self, provenance: &FocusedNode) -> (&SnapshotGraph, &GraphNode) {
+        let (graph, native) = if let Some(native) = &provenance.target {
+            (&self.target_graph, native)
+        } else {
+            (
+                &self.base_graph,
+                provenance.base.as_ref().expect("focused node provenance"),
+            )
+        };
+
+        (graph, &graph.graph[graph.ids[native]])
+    }
+
+    /// Short node box title: the symbol name, `Owner.method` or `<Type as Trait>.method` for
+    /// methods, or the module's file name.
+    pub fn box_title(&self, provenance: &FocusedNode) -> String {
+        let (graph, node) = self.native(provenance);
+        let Some(symbol) = &node.symbol else {
+            let module = node.module_path.as_deref().unwrap_or_default();
+            let name = module
+                .rsplit(|byte| *byte == b'/')
+                .next()
+                .unwrap_or_default();
+            return String::from_utf8_lossy(name).into_owned();
+        };
+
+        if !matches!(symbol.kind, SymbolKind::Method | SymbolKind::AsyncMethod) {
+            return symbol.name.clone();
+        }
+
+        let snapshot = match graph.role {
+            SnapshotRole::Base => &self.base,
+            SnapshotRole::Target => &self.target,
+        };
+        let owner = &snapshot.files[&symbol.unit].scopes[symbol.parent_scope].name;
+
+        if let Some((trait_name, type_name)) = owner
+            .strip_prefix("impl ")
+            .and_then(|impl_name| impl_name.split_once(" for "))
+        {
+            format!("<{type_name} as {trait_name}>.{}", symbol.name)
+        } else {
+            format!("{owner}.{}", symbol.name)
+        }
+    }
+
+    /// `file:name` label for a focused node in edge lines; `None` when it has no source path.
+    pub fn file_label(&self, provenance: &FocusedNode) -> Option<String> {
+        let (_, node) = self.native(provenance);
+        let path = node
+            .symbol
+            .as_ref()
+            .map(|symbol| symbol.source.path.as_slice())
+            .or(node.module_path.as_deref())?;
+
+        let file = path.rsplit(|byte| *byte == b'/').next().unwrap_or_default();
+        let mut label = String::from_utf8_lossy(file).into_owned();
+        if let Some(symbol) = &node.symbol {
+            label.push(':');
+            label.push_str(&symbol.name);
+        }
+
+        Some(label)
     }
 
     pub fn report(&self, mode: &Comparison, depth: usize) -> Value {
