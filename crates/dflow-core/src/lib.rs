@@ -1,6 +1,7 @@
 pub mod analysis;
 pub mod comparison;
 pub mod config;
+pub mod details;
 pub mod diagram;
 pub mod git;
 pub mod graph;

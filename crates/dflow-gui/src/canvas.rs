@@ -118,8 +118,12 @@ impl GraphCanvas {
         self.selected = node;
     }
 
-    /// Draws the graph into all remaining space.
-    pub fn show(&mut self, ui: &mut egui::Ui) {
+    pub fn title(&self, node: usize) -> &str {
+        &self.nodes[node].title
+    }
+
+    /// Draws the graph into all remaining space; returns the node double-clicked this frame.
+    pub fn show(&mut self, ui: &mut egui::Ui) -> Option<usize> {
         let (rect, background) =
             ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         let painter = ui.painter_at(rect);
@@ -132,7 +136,7 @@ impl GraphCanvas {
             self.fit(rect);
         }
 
-        let hovered = self.interact_nodes(ui, rect);
+        let (hovered, opened) = self.interact_nodes(ui, rect);
         self.interact_canvas(ui, rect, &background);
 
         if self.routes_dirty {
@@ -146,10 +150,14 @@ impl GraphCanvas {
         for &id in &self.z_order {
             self.paint_node(&painter, rect, visuals, id, hovered == Some(id));
         }
+
+        opened
     }
 
-    fn interact_nodes(&mut self, ui: &egui::Ui, rect: Rect) -> Option<usize> {
+    /// Returns the hovered node and the node double-clicked this frame.
+    fn interact_nodes(&mut self, ui: &egui::Ui, rect: Rect) -> (Option<usize>, Option<usize>) {
         let mut hovered = None;
+        let mut opened = None;
         let mut raise = None;
         let mut dragging = false;
 
@@ -170,6 +178,10 @@ impl GraphCanvas {
                 raise = Some(id);
             }
 
+            if response.double_clicked() {
+                opened = Some(id);
+            }
+
             if response.dragged() {
                 self.rects[id] = self.rects[id].translate(response.drag_delta() / self.zoom);
                 self.routes_dirty = true;
@@ -188,7 +200,7 @@ impl GraphCanvas {
             ui.set_cursor_icon(CursorIcon::Grab);
         }
 
-        hovered
+        (hovered, opened)
     }
 
     fn interact_canvas(&mut self, ui: &egui::Ui, rect: Rect, background: &egui::Response) {
@@ -201,6 +213,11 @@ impl GraphCanvas {
             self.fit(rect);
         } else if background.clicked() {
             self.selected = None;
+        }
+
+        // Raw input reaches every layer; ignore it while a modal covers the canvas.
+        if !ui.memory(|memory| memory.allows_interaction(ui.layer_id())) {
+            return;
         }
 
         if ui.rect_contains_pointer(rect) {

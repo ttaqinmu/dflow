@@ -1,6 +1,7 @@
-use super::state::{App, kind, role_name, safe_text};
+use super::state::{App, safe_text};
 use dflow_core::analysis::SymbolChangeKind;
 use dflow_core::comparison::{Comparison, LocalSelection};
+use dflow_core::details::{change_name, role_name};
 use dflow_core::git::CapturedSnapshot;
 use dflow_core::graph::EdgeChangeKind;
 use ratatui::buffer::Buffer;
@@ -245,7 +246,12 @@ fn draw_graph(app: &App<'_>, buf: &mut Buffer, area: Rect) {
         let kinds: std::collections::BTreeSet<_> = component
             .members
             .iter()
-            .flat_map(|id| app.nodes[id].changes.iter().map(|change| kind(*change)))
+            .flat_map(|id| {
+                app.nodes[id]
+                    .changes
+                    .iter()
+                    .map(|change| change_name(*change))
+            })
             .collect();
 
         let base_style = if kinds.len() > 1 {

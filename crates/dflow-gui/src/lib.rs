@@ -3,15 +3,54 @@ mod canvas;
 use canvas::{Edge, GraphCanvas, Node, Tone};
 use dflow_core::analysis::SymbolChangeKind;
 use dflow_core::comparison::Comparison;
+use dflow_core::details;
 use dflow_core::graph::EdgeChangeKind;
 use dflow_core::layout::{self, Layout};
-use dflow_core::report::AnalysisSession;
-use eframe::egui::{self, Key};
+use dflow_core::report::{AnalysisSession, FocusedGraph};
+use eframe::egui::{self, Key, RichText};
 use std::io::{self, Write};
 
 struct Projection {
+    focused: FocusedGraph,
     layout: Layout,
     canvas: GraphCanvas,
+}
+
+/// Contents of the node details modal.
+struct Details {
+    title: String,
+    lines: Vec<String>,
+}
+
+/// The terminal's expanded details for every member of a box, then the diagnostics once.
+fn node_details(session: &AnalysisSession, projection: &Projection, box_id: usize) -> Details {
+    let focused = &projection.focused;
+    let component = &projection.layout.components[box_id];
+    let mut lines = Vec::new();
+
+    for member in &component.members {
+        if component.members.len() > 1 {
+            lines.push(format!(
+                "── {} ──",
+                session.box_title(&focused.nodes[member])
+            ));
+        }
+
+        lines.extend(details::node(
+            session,
+            &focused.nodes,
+            &focused.edges,
+            member,
+            component,
+        ));
+    }
+
+    lines.extend(details::diagnostics(session));
+
+    Details {
+        title: projection.canvas.title(box_id).to_owned(),
+        lines,
+    }
 }
 
 fn project(session: &AnalysisSession, depth: usize) -> Projection {
@@ -116,13 +155,18 @@ fn project(session: &AnalysisSession, depth: usize) -> Projection {
             .position(|component| component.members.contains(root))
     }));
 
-    Projection { layout, canvas }
+    Projection {
+        focused,
+        layout,
+        canvas,
+    }
 }
 
 struct App {
     session: AnalysisSession,
     depth: usize,
     projection: Projection,
+    details: Option<Details>,
 }
 
 impl App {
@@ -131,6 +175,7 @@ impl App {
             projection: project(&session, depth),
             session,
             depth,
+            details: None,
         }
     }
 
@@ -142,11 +187,43 @@ impl App {
         self.depth = depth;
         self.projection = project(&self.session, depth);
     }
+
+    fn details_modal(&mut self, ui: &egui::Ui) {
+        let Some(details) = &self.details else {
+            return;
+        };
+
+        let limit = ui.ctx().content_rect().size() * 0.8;
+        let modal = egui::Modal::new(egui::Id::new("dflow-node-details")).show(ui.ctx(), |ui| {
+            ui.set_max_size(limit);
+            ui.horizontal(|ui| {
+                ui.heading(details.title.as_str());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("Close").clicked() {
+                        ui.close();
+                    }
+                });
+            });
+            ui.separator();
+
+            egui::ScrollArea::both()
+                .max_height(limit.y - 60.0)
+                .show(ui, |ui| {
+                    for line in &details.lines {
+                        ui.add(egui::Label::new(RichText::new(line).monospace()).extend());
+                    }
+                });
+        });
+
+        if modal.should_close() {
+            self.details = None;
+        }
+    }
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
-        if ui.memory(|memory| memory.focused().is_none()) {
+        if self.details.is_none() && ui.memory(|memory| memory.focused().is_none()) {
             // Command+plus/minus stay egui's UI zoom.
             let (deeper, shallower) = ui.input(|input| {
                 let plain = !input.modifiers.command;
@@ -173,8 +250,12 @@ impl eframe::App for App {
                     return;
                 }
 
-                self.projection.canvas.show(ui);
+                if let Some(box_id) = self.projection.canvas.show(ui) {
+                    self.details = Some(node_details(&self.session, &self.projection, box_id));
+                }
             });
+
+        self.details_modal(ui);
     }
 }
 
